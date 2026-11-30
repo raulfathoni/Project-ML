@@ -48,9 +48,12 @@ route prediksi.
 | [`requirements.txt`](../requirements.txt) | Dependensi runtime dan pengujian Python aplikasi. |
 | [`copilot-instructions.md`](../copilot-instructions.md) | Aturan kerja agent. Perhatikan perbedaan perilaku privasi yang dijelaskan di bagian berikut. |
 
-`kamus_kode.json` di root adalah konfigurasi opsional: `config.py` memberi
-lokasinya dan `app.py` memuatnya bila ada. Direktori lingkungan virtual, cache,
-dan `__pycache__` bukan bagian dari source aplikasi.
+`kamus_kode.json` di root memetakan kode kategori ke label yang mudah dibaca;
+`config.py` memberi lokasinya dan `app.py` memuatnya bila ada. Opsi yang tersedia
+berasal dari statistik model dan kode tambahan yang diberi label eksplisit di
+kamus; kode tambahan yang tidak ditemukan pada data latih akan menghasilkan
+peringatan saat prediksi. Nilai yang dikirim tetap berupa kode. Direktori
+lingkungan virtual, cache, dan `__pycache__` bukan bagian dari source aplikasi.
 
 ## Alur data
 
@@ -101,7 +104,8 @@ Jika input tidak valid, `layanan_prediksi.py` mengembalikan galat dan route
 menampilkan pesan pada formulir tanpa menyimpan prediksi. Nilai di luar rentang
 statistik latih atau kode kategori yang tidak dikenal menjadi peringatan, bukan
 penghenti prediksi. Formulir menyediakan delapan fitur utama; tujuh fitur lainnya diisi dengan nilai
-awal dari statistik model kecuali pengguna membuka dan mengubah bagian lanjutan.
+awal dari statistik model dan ditampilkan bersama fitur utama pada formulir yang sama agar dapat
+ditinjau atau diubah sebelum prediksi.
 
 ### 4. Prediksi batch CSV
 

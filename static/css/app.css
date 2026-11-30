@@ -381,45 +381,6 @@ p {
   margin-block-start: var(--jarak-5);
 }
 
-.data-lanjutan {
-  padding: var(--jarak-5);
-}
-
-.data-lanjutan__judul {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--jarak-4);
-  color: var(--warna-teks);
-  cursor: pointer;
-  list-style: none;
-}
-
-.data-lanjutan__judul::-webkit-details-marker {
-  display: none;
-}
-
-.data-lanjutan__judul strong,
-.data-lanjutan__judul small {
-  display: block;
-}
-
-.data-lanjutan__judul small {
-  margin-block-start: var(--jarak-1);
-  color: var(--warna-teks-redup);
-  font-size: var(--ukuran-teks-12);
-}
-
-.data-lanjutan__ikon {
-  color: var(--warna-primer);
-  font-size: var(--ukuran-teks-22);
-  line-height: 1;
-}
-
-.data-lanjutan[open] .data-lanjutan__ikon {
-  transform: rotate(45deg);
-}
-
 .formulir-individu__aksi {
   display: flex;
   justify-content: flex-end;
@@ -1291,6 +1252,60 @@ p {
   gap: var(--jarak-4);
   padding-block-end: var(--jarak-2);
   border-bottom: var(--lebar-garis) solid var(--warna-garis);
+}
+
+.rincian-fitur {
+  display: grid;
+  gap: var(--jarak-4);
+}
+
+.rincian-fitur > div > p {
+  margin-block-end: var(--jarak-0);
+  color: var(--warna-teks-sekunder);
+}
+
+.tabel-rincian-fitur {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.tabel-rincian-fitur th,
+.tabel-rincian-fitur td {
+  padding: var(--jarak-3);
+  border-bottom: var(--lebar-garis) solid var(--warna-garis);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.tabel-rincian-fitur th:last-child,
+.tabel-rincian-fitur td:last-child {
+  width: 42%;
+}
+
+.rincian-fitur__pengaruh {
+  display: grid;
+  grid-template-columns: minmax(5rem, 1fr) 4rem;
+  align-items: center;
+  gap: var(--jarak-3);
+}
+
+.rincian-fitur__pengaruh strong {
+  text-align: right;
+}
+
+.rincian-fitur__lintasan {
+  display: block;
+  overflow: hidden;
+  height: 0.6rem;
+  background: var(--warna-lintasan);
+  border-radius: var(--sudut-5);
+}
+
+.rincian-fitur__lintasan > span {
+  display: block;
+  height: 100%;
+  background: var(--warna-arang);
+  border-radius: inherit;
 }
 
 .daftar-sinyal dt {

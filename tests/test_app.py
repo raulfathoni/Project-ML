@@ -1,5 +1,6 @@
 import csv
 import io
+import json
 import os
 import re
 import sqlite3
@@ -438,6 +439,8 @@ def test_profil_tindak_lanjut_dan_dashboard_dosen_menggunakan_prediksi_tersimpan
     assert "Belum lunas" in html_detail
     assert "Ada" in html_detail
     assert "Rekomendasi pendampingan" in html_detail
+    assert "Nilai dan pengaruh 15 fitur" in html_detail
+    assert "Mata kuliah yang diambil pada semester 1" in html_detail
     assert "Jadwalkan konsultasi belajar." in html_detail
     assert data_detail["status_tindak_lanjut"] == "Terjadwal"
     assert data_detail["catatan_tindak_lanjut"] == "Jadwalkan konsultasi belajar."
@@ -549,7 +552,7 @@ def test_individu_ditolak_untuk_staf_akademik(app):
     assert client.get("/individu").status_code == 403
 
 
-def test_formulir_menampilkan_bantuan_kode_dan_data_lanjutan_tertutup(app):
+def test_formulir_menampilkan_data_utama_dan_lanjutan_bersamaan(app):
     client = app.test_client()
     client.post(
         "/login",
@@ -560,9 +563,103 @@ def test_formulir_menampilkan_bantuan_kode_dan_data_lanjutan_tertutup(app):
     html = respons.get_data(as_text=True)
 
     assert respons.status_code == 200
-    assert "kode sesuai dokumentasi dataset" in html
-    assert "<details class=\"kartu data-lanjutan\"" in html
+    assert "Data lanjutan" in html
+    assert "<details" not in html
+    assert 'name="Course"' in html
     assert "Course" in html
+    assert "SKS yang sudah diambil di kampus sebelumnya" in html
+
+
+def test_program_studi_memakai_dropdown_dan_mengirimkan_kode(app):
+    client = app.test_client()
+    client.post(
+        "/login",
+        data={"peran": "dosen_wali", "kata_sandi": "sandi-dosen-uji"},
+    )
+
+    respons = client.get("/individu")
+    html = respons.get_data(as_text=True)
+    html_rapi = re.sub(r"\s+", " ", html)
+
+    assert respons.status_code == 200
+    assert re.search(r'<select[^>]*name="Course"', html)
+    assert re.search(
+        r'<option value="33"\s*>\s*33 - Biofuel Production Technologies\s*</option>',
+        html_rapi,
+    )
+    assert re.search(
+        r'<option value="9991"\s*>\s*9991 - Management \(evening attendance\)\s*</option>',
+        html_rapi,
+    )
+
+    data = _data_individu(
+        app,
+        **{"Course": "33", "id_mahasiswa": "MHS-PRODI"},
+    )
+    hasil = client.post("/individu", data=data)
+    profil = ambil_mahasiswa(
+        id_internal_mahasiswa(
+            "MHS-PRODI",
+            db_path=app.config["DATABASE_PATH"],
+        ),
+        db_path=app.config["DATABASE_PATH"],
+    )
+
+    assert hasil.status_code == 200
+    assert json.loads(profil["fitur_input"])["Course"] == 33.0
+
+
+def test_pekerjaan_ibu_memakai_dropdown_dan_mengirimkan_kode(app):
+    client = app.test_client()
+    client.post(
+        "/login",
+        data={"peran": "dosen_wali", "kata_sandi": "sandi-dosen-uji"},
+    )
+
+    respons = client.get("/individu")
+    html_rapi = re.sub(r"\s+", " ", respons.get_data(as_text=True))
+
+    assert respons.status_code == 200
+    pilihan_ibu = re.search(
+        r'<select[^>]*name="Mother&#39;s occupation"[^>]*>(.*?)</select>',
+        html_rapi,
+    )
+    assert pilihan_ibu
+    opsi = re.findall(
+        r'<option value="(\d+)"[^>]*>(.*?)</option>',
+        pilihan_ibu.group(1),
+    )
+    assert [kode for kode, _ in opsi] == [
+        "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10",
+        "90", "99", "122", "123", "125", "131", "132", "134", "141",
+        "143", "144", "151", "152", "153", "171", "173", "175", "191",
+        "192", "193", "194",
+    ]
+    assert re.search(
+        r'<option value="125"[^>]*>\s*125 - Specialists in information and communication technologies \(ICT\)\s*</option>',
+        pilihan_ibu.group(1),
+    )
+    assert re.search(
+        r'<option value="194"[^>]*>\s*194 - Meal preparation assistants\s*</option>',
+        pilihan_ibu.group(1),
+    )
+
+    data = _data_individu(
+        app,
+        **{"Mother's occupation": "125", "id_mahasiswa": "MHS-PEKERJAAN-IBU"},
+    )
+    hasil = client.post("/individu", data=data)
+    profil = ambil_mahasiswa(
+        id_internal_mahasiswa(
+            "MHS-PEKERJAAN-IBU",
+            db_path=app.config["DATABASE_PATH"],
+        ),
+        db_path=app.config["DATABASE_PATH"],
+    )
+
+    assert hasil.status_code == 200
+    assert "kode tidak dikenal pada data latih" in hasil.get_data(as_text=True)
+    assert json.loads(profil["fitur_input"])["Mother's occupation"] == 125.0
 
 
 def test_kamus_kode_mengubah_kolom_nominal_menjadi_dropdown(app, tmp_path):

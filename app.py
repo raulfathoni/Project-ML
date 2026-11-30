@@ -55,7 +55,7 @@ FITUR_UTAMA = (
 )
 
 LABEL_FITUR = {
-    "Curricular units 1st sem (credited)": "SKS semester 1 yang diakui",
+    "Curricular units 1st sem (credited)": "SKS yang sudah diambil di kampus sebelumnya",
     "Curricular units 1st sem (enrolled)": "Mata kuliah yang diambil pada semester 1",
     "Curricular units 1st sem (evaluations)": "Jumlah evaluasi semester 1",
     "Curricular units 1st sem (approved)": "Jumlah mata kuliah semester 1 yang lulus",
@@ -116,6 +116,70 @@ def kepentingan_semua_model(layanan):
         for fitur, nilai in zip(layanan.fitur, layanan.model.feature_importances_)
     ]
     return sorted(daftar, key=lambda item: item["nilai"], reverse=True)
+
+
+def _rincian_fitur_mahasiswa(layanan, fitur_input, kamus_kode):
+    """Susun nilai 15 fitur beserta pengaruh substitusi lokalnya."""
+    if not fitur_input:
+        return []
+
+    frame = pd.DataFrame([fitur_input], columns=layanan.fitur)
+    try:
+        dasar = float(layanan._nilai_prediksi(frame)[0])
+    except (KeyError, TypeError, ValueError):
+        return []
+
+    dampak = {}
+    for fitur in layanan.fitur:
+        pengganti = frame.copy()
+        pengganti.at[0, fitur] = layanan.stat[fitur]["median"]
+        nilai_pengganti = float(layanan._nilai_prediksi(pengganti)[0])
+        dampak[fitur] = (
+            dasar - nilai_pengganti
+            if layanan.klasifikasi
+            else nilai_pengganti - dasar
+        )
+
+    total_mutlak = sum(abs(nilai) for nilai in dampak.values())
+    rincian = []
+    for fitur in layanan.fitur:
+        bidang = _siapkan_bidang(
+            layanan,
+            fitur,
+            kamus_kode,
+            fitur_input,
+            True,
+        )
+        nilai_tampil = _format_angka(fitur_input[fitur])
+        if bidang["jenis"] == "pilihan":
+            nilai_tampil = next(
+                (
+                    pilihan["label"]
+                    for pilihan in bidang["pilihan"]
+                    if pilihan["nilai"] == nilai_tampil
+                ),
+                nilai_tampil,
+            )
+        elif float(fitur_input[fitur]).is_integer():
+            nilai_tampil = _format_angka(fitur_input[fitur])
+        else:
+            nilai_tampil = _format_nilai(fitur_input[fitur])
+
+        nilai_dampak = dampak[fitur]
+        persentase = (
+            abs(nilai_dampak) * 100 / total_mutlak
+            if total_mutlak
+            else 0.0
+        )
+        rincian.append({
+            "fitur": fitur,
+            "label": bidang["label"],
+            "nilai": nilai_tampil,
+            "dampak": round(nilai_dampak, 2),
+            "persentase": round(persentase, 1),
+        })
+
+    return sorted(rincian, key=lambda item: item["persentase"], reverse=True)
 
 
 def _status_biner(nilai, label_ya, label_tidak):
@@ -251,20 +315,22 @@ def _siapkan_bidang(layanan, fitur, kamus_kode, nilai_form, lanjutan):
             }
             for nilai in nilai_unik
         ]
-    elif nilai_unik is not None and kamus_kode is not None:
+    elif (
+        nilai_unik is not None
+        and kamus_kode is not None
+        and fitur in kamus_kode
+    ):
         jenis = "pilihan"
         label_kode = kamus_kode.get(fitur, {})
-        pilihan = [
-            {
-                "nilai": _format_angka(nilai),
-                "label": str(
-                    label_kode.get(
-                        _format_angka(nilai),
-                        label_kode.get(str(nilai), _format_angka(nilai)),
-                    )
-                ),
-            }
+        label_per_kode = {
+            _format_angka(nilai): _format_angka(nilai)
             for nilai in nilai_unik
+        }
+        for kode, label in label_kode.items():
+            label_per_kode[_format_angka(kode)] = str(label)
+        pilihan = [
+            {"nilai": kode, "label": label_per_kode[kode]}
+            for kode in sorted(label_per_kode, key=float)
         ]
     else:
         jenis = "angka"
@@ -563,8 +629,12 @@ def create_app(config=None):
                 "Mahasiswa tidak ditemukan",
                 "Profil mahasiswa atau hasil prediksinya tidak tersedia.",
             )
-        data_mahasiswa["sinyal"] = _sinyal_mahasiswa(
-            json.loads(data_mahasiswa["fitur_input"])
+        fitur_input = json.loads(data_mahasiswa["fitur_input"])
+        data_mahasiswa["sinyal"] = _sinyal_mahasiswa(fitur_input)
+        data_mahasiswa["rincian_fitur"] = _rincian_fitur_mahasiswa(
+            app.config["LAYANAN"],
+            fitur_input,
+            app.config["KAMUS_KODE"],
         )
 
         if request.method == "POST":
@@ -679,7 +749,6 @@ def create_app(config=None):
                 bidang_lanjutan=bidang_lanjutan,
                 id_mahasiswa=id_mahasiswa,
                 nama_mahasiswa=nama_mahasiswa,
-                buka_lanjutan=False,
             )
 
         data = {}
@@ -701,7 +770,6 @@ def create_app(config=None):
                 bidang_lanjutan=bidang_lanjutan,
                 id_mahasiswa=id_mahasiswa,
                 nama_mahasiswa=nama_mahasiswa,
-                buka_lanjutan=True,
             )
 
         id_teks = id_mahasiswa.strip()
@@ -714,7 +782,6 @@ def create_app(config=None):
                 bidang_lanjutan=bidang_lanjutan,
                 id_mahasiswa=id_mahasiswa,
                 nama_mahasiswa=nama_mahasiswa,
-                buka_lanjutan=True,
             )
         if len(id_teks) > 120 or len(nama_teks) > 160:
             flash("ID maksimal 120 karakter dan nama maksimal 160 karakter.", "danger")
@@ -724,7 +791,6 @@ def create_app(config=None):
                 bidang_lanjutan=bidang_lanjutan,
                 id_mahasiswa=id_mahasiswa,
                 nama_mahasiswa=nama_mahasiswa,
-                buka_lanjutan=True,
             )
         salt = app.config.get("SALT_ID")
         if id_teks and not salt:
@@ -735,7 +801,6 @@ def create_app(config=None):
                 bidang_lanjutan=bidang_lanjutan,
                 id_mahasiswa=id_mahasiswa,
                 nama_mahasiswa=nama_mahasiswa,
-                buka_lanjutan=True,
             )
 
         baris = hasil.iloc[0]
