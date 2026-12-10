@@ -85,6 +85,36 @@
       </section>
     </div>
 
+    <section class="kartu rincian-fitur" aria-labelledby="judul-rincian-fitur">
+      <div>
+        <h2 class="kartu__judul" id="judul-rincian-fitur">Nilai 15 fitur</h2>
+      </div>
+      {% if mahasiswa.rincian_fitur %}
+        <div class="tabel-bungkus">
+          <table class="tabel-rincian-fitur">
+            <thead>
+              <tr>
+                <th scope="col">Fitur</th>
+                <th scope="col">Nilai mahasiswa</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for item in mahasiswa.rincian_fitur %}
+                <tr>
+                  <td>{{ item.label }}</td>
+                  <td>{{ item.nilai }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <div class="keadaan-kosong" role="status">
+          <p>Nilai fitur belum tersedia untuk prediksi ini.</p>
+        </div>
+      {% endif %}
+    </section>
+
     <section class="kartu tindak-lanjut" aria-labelledby="judul-tindak-lanjut">
       <div>
         <h2 class="kartu__judul" id="judul-tindak-lanjut">Catatan pendampingan</h2>

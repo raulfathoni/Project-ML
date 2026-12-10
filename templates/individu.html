@@ -5,7 +5,7 @@
     <label class="input-label" for="{{ bidang.id }}">{{ bidang.label }}</label>
     {% if bidang.jenis == "pilihan" %}
       <select class="input-kontrol" id="{{ bidang.id }}" name="{{ bidang.nama }}" required>
-        <option value="">Pilih nilai</option>
+        <option value="" {% if not bidang.nilai %}selected{% endif %}>Pilih nilai</option>
         {% for pilihan in bidang.pilihan %}
           <option value="{{ pilihan.nilai }}" {% if bidang.nilai|string == pilihan.nilai|string %}selected{% endif %}>
             {{ pilihan.label }}
@@ -22,6 +22,11 @@
         max="{{ bidang.max }}"
         step="{{ bidang.langkah }}"
         value="{{ bidang.nilai }}"
+        {% if bidang.nama == "Curricular units 1st sem (enrolled)" %}
+          data-jumlah-diambil
+        {% elif bidang.nama == "Curricular units 1st sem (approved)" %}
+          data-jumlah-lulus
+        {% endif %}
         required>
     {% endif %}
     {% if bidang.bantuan %}
@@ -49,7 +54,7 @@
             <div class="bagian-formulir__kepala">
               <div>
                 <h2 class="kartu__judul" id="judul-data-utama">Data akademik dan kondisi mahasiswa</h2>
-                <p>Isi indikator akademik semester pertama dan status mahasiswa.</p>
+                <p>Isi seluruh indikator akademik semester pertama dan status mahasiswa.</p>
               </div>
             </div>
             <div class="bidang-grid bidang-grid--utama">
@@ -78,22 +83,19 @@
                 autocomplete="off">
               <small class="teks-bantuan">Nama dan ID bersifat opsional, tetapi harus diisi bersama agar profil dapat dipantau.</small>
             </div>
-          </section>
 
-          <details class="kartu data-lanjutan" {% if buka_lanjutan %}open{% endif %}>
-            <summary class="data-lanjutan__judul">
-              <span>
-                <strong>Data lanjutan</strong>
-                <small>{{ bidang_lanjutan|length }} fitur lanjutan; nilai awal mengikuti statistik data latih.</small>
-              </span>
-              <span class="data-lanjutan__ikon" aria-hidden="true">+</span>
-            </summary>
+            <div class="bagian-formulir__kepala">
+              <div>
+                <h3 class="kartu__judul">Data lanjutan</h3>
+                <p>{{ bidang_lanjutan|length }} fitur lanjutan; nilai awal mengikuti statistik data latih.</p>
+              </div>
+            </div>
             <div class="bidang-grid bidang-grid--lanjutan">
               {% for bidang in bidang_lanjutan %}
                 {{ bidang_formulir(bidang) }}
               {% endfor %}
             </div>
-          </details>
+          </section>
 
           <div class="formulir-individu__aksi">
             <button class="tombol tombol--primer" type="submit">Jalankan prediksi</button>
@@ -115,4 +117,5 @@
       </div>
     </form>
   </div>
+  <script src="{{ url_for('static', filename='js/validasi_individu.js') }}" defer></script>
 {% endblock %}

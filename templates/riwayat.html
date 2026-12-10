@@ -21,16 +21,6 @@
             <option value="Normal" {% if filter_kategori == "Normal" %}selected{% endif %}>Normal</option>
           </select>
         </div>
-        <div class="formulir__kelompok">
-          <label class="input-label" for="filter-sumber-riwayat">Sumber</label>
-          <select class="input-kontrol" id="filter-sumber-riwayat" name="sumber">
-            {% if session.get('peran') == 'staf_akademik' %}
-              <option value="csv" selected>CSV</option>
-            {% elif session.get('peran') == 'dosen_wali' %}
-              <option value="formulir" selected>Formulir individu</option>
-            {% endif %}
-          </select>
-        </div>
         <div class="filter-riwayat__aksi">
           <button class="tombol tombol--primer" type="submit">Terapkan filter</button>
           <a class="tombol tombol--sekunder" href="{{ url_for('riwayat') }}">Hapus filter</a>
@@ -110,7 +100,7 @@
       {% elif filter_kategori %}
         <div class="keadaan-kosong" role="status">
           <h3>Tidak ada hasil yang cocok</h3>
-          <p>Coba ubah kategori atau sumber, atau hapus filter untuk melihat semua riwayat.</p>
+          <p>Coba ubah kategori atau hapus filter untuk melihat semua riwayat.</p>
         </div>
       {% else %}
         <div class="keadaan-kosong" role="status">

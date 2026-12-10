@@ -44,18 +44,46 @@ from layanan_prediksi import LayananPrediksi
 csrf = CSRFProtect()
 
 FITUR_UTAMA = (
-    "Curricular units 1st sem (credited)",
     "Curricular units 1st sem (enrolled)",
-    "Curricular units 1st sem (evaluations)",
     "Curricular units 1st sem (approved)",
+    "Curricular units 1st sem (credited)",
+    "Curricular units 1st sem (evaluations)",
     "Curricular units 1st sem (grade)",
     "Tuition fees up to date",
     "Debtor",
     "Scholarship holder",
 )
 
+SKALA_NILAI_FORM = {
+    "Curricular units 1st sem (grade)": {
+        "faktor": 5,
+        "min": 0,
+        "max": 4,
+    },
+    "Previous qualification (grade)": {
+        "faktor": 2,
+        "min": 0,
+        "max": 100,
+    },
+    "Admission grade": {
+        "faktor": 0.2,
+        "min": 0,
+        "max": 1000,
+    },
+    "Unemployment rate": {
+        "faktor": 1,
+        "min": 0,
+        "max": 20,
+    },
+    "GDP": {
+        "faktor": 1,
+        "min": -5,
+        "max": 10,
+    },
+}
+
 LABEL_FITUR = {
-    "Curricular units 1st sem (credited)": "SKS semester 1 yang diakui",
+    "Curricular units 1st sem (credited)": "Jumlah mata kuliah diambil di kampus sebelumnya",
     "Curricular units 1st sem (enrolled)": "Mata kuliah yang diambil pada semester 1",
     "Curricular units 1st sem (evaluations)": "Jumlah evaluasi semester 1",
     "Curricular units 1st sem (approved)": "Jumlah mata kuliah semester 1 yang lulus",
@@ -78,7 +106,7 @@ LABEL_FITUR = {
     "Displaced": "Berpindah tempat tinggal untuk kuliah?",
     "Educational special needs": "Memiliki kebutuhan pendidikan khusus?",
     "Age at enrollment": "Usia saat mulai kuliah",
-    "Unemployment rate": "Tingkat pengangguran",
+    "Unemployment rate": "Tingkat pengangguran (%)",
     "Inflation rate": "Tingkat inflasi",
     "GDP": "Pertumbuhan PDB",
 }
@@ -116,6 +144,44 @@ def kepentingan_semua_model(layanan):
         for fitur, nilai in zip(layanan.fitur, layanan.model.feature_importances_)
     ]
     return sorted(daftar, key=lambda item: item["nilai"], reverse=True)
+
+
+def _rincian_fitur_mahasiswa(layanan, fitur_input, kamus_kode):
+    """Susun nilai 15 fitur untuk ditampilkan pada detail mahasiswa."""
+    if not fitur_input:
+        return []
+
+    rincian = []
+    for fitur in layanan.fitur:
+        bidang = _siapkan_bidang(
+            layanan,
+            fitur,
+            kamus_kode,
+            fitur_input,
+            True,
+        )
+        nilai_tampil = _format_angka(fitur_input[fitur])
+        if bidang["jenis"] == "pilihan":
+            nilai_tampil = next(
+                (
+                    pilihan["label"]
+                    for pilihan in bidang["pilihan"]
+                    if pilihan["nilai"] == nilai_tampil
+                ),
+                nilai_tampil,
+            )
+        elif float(fitur_input[fitur]).is_integer():
+            nilai_tampil = _format_angka(fitur_input[fitur])
+        else:
+            nilai_tampil = _format_nilai(fitur_input[fitur])
+
+        rincian.append({
+            "fitur": fitur,
+            "label": bidang["label"],
+            "nilai": nilai_tampil,
+        })
+
+    return rincian
 
 
 def _status_biner(nilai, label_ya, label_tidak):
@@ -226,7 +292,14 @@ def _muat_kamus_kode(lokasi):
     return kamus
 
 
-def _siapkan_bidang(layanan, fitur, kamus_kode, nilai_form, lanjutan):
+def _siapkan_bidang(
+    layanan,
+    fitur,
+    kamus_kode,
+    nilai_form,
+    lanjutan,
+    format_form=False,
+):
     """Bangun metadata formulir dari fitur dan statistik model."""
     stat = layanan.stat[fitur]
     nilai_unik = stat.get("nilai_unik")
@@ -251,33 +324,42 @@ def _siapkan_bidang(layanan, fitur, kamus_kode, nilai_form, lanjutan):
             }
             for nilai in nilai_unik
         ]
-    elif nilai_unik is not None and kamus_kode is not None:
+    elif (
+        nilai_unik is not None
+        and kamus_kode is not None
+        and fitur in kamus_kode
+    ):
         jenis = "pilihan"
         label_kode = kamus_kode.get(fitur, {})
-        pilihan = [
-            {
-                "nilai": _format_angka(nilai),
-                "label": str(
-                    label_kode.get(
-                        _format_angka(nilai),
-                        label_kode.get(str(nilai), _format_angka(nilai)),
-                    )
-                ),
-            }
+        label_per_kode = {
+            _format_angka(nilai): _format_angka(nilai)
             for nilai in nilai_unik
+        }
+        for kode, label in label_kode.items():
+            label_per_kode[_format_angka(kode)] = str(label)
+        pilihan = [
+            {"nilai": kode, "label": label_per_kode[kode]}
+            for kode in sorted(label_per_kode, key=float)
         ]
     else:
         jenis = "angka"
         if nilai_unik is not None:
             bantuan = "kode sesuai dokumentasi dataset"
 
+    skala_form = SKALA_NILAI_FORM.get(fitur) if format_form else None
     if nilai_form is not None:
         nilai = nilai_form.get(
             fitur,
             _format_angka(nilai_awal) if lanjutan else "",
         )
+    elif lanjutan:
+        nilai = _format_angka(nilai_awal)
+        if skala_form is not None:
+            nilai = _format_angka(float(nilai) / skala_form["faktor"])
     else:
-        nilai = _format_angka(nilai_awal) if lanjutan else ""
+        nilai = ""
+    if nilai_form is None and fitur in {"Course", "Mother's occupation"}:
+        nilai = ""
     return {
         "nama": fitur,
         "id": f"fitur-{layanan.fitur.index(fitur)}",
@@ -285,10 +367,16 @@ def _siapkan_bidang(layanan, fitur, kamus_kode, nilai_form, lanjutan):
         "jenis": jenis,
         "nilai": nilai,
         "nilai_awal": nilai_awal,
-        "min": _format_angka(stat["min"]),
-        "max": _format_angka(stat["max"]),
+        "min": _format_angka(
+            skala_form["min"] if skala_form else stat["min"]
+        ),
+        "max": _format_angka(
+            skala_form["max"] if skala_form else stat["max"]
+        ),
         "langkah": (
-            "1"
+            "any"
+            if skala_form
+            else "1"
             if all(
                 nilai is None or float(nilai).is_integer()
                 for nilai in ringkasan_nilai
@@ -304,11 +392,25 @@ def _formulir_individu(layanan, kamus_kode, nilai_form=None):
     """Siapkan sembilan input utama dan seluruh fitur lanjutan."""
     fitur_tambahan = [fitur for fitur in layanan.fitur if fitur not in FITUR_UTAMA]
     utama = [
-        _siapkan_bidang(layanan, fitur, kamus_kode, nilai_form, False)
+        _siapkan_bidang(
+            layanan,
+            fitur,
+            kamus_kode,
+            nilai_form,
+            False,
+            format_form=True,
+        )
         for fitur in FITUR_UTAMA
     ]
     lanjutan = [
-        _siapkan_bidang(layanan, fitur, kamus_kode, nilai_form, True)
+        _siapkan_bidang(
+            layanan,
+            fitur,
+            kamus_kode,
+            nilai_form,
+            True,
+            format_form=True,
+        )
         for fitur in fitur_tambahan
     ]
     return utama, lanjutan
@@ -563,8 +665,12 @@ def create_app(config=None):
                 "Mahasiswa tidak ditemukan",
                 "Profil mahasiswa atau hasil prediksinya tidak tersedia.",
             )
-        data_mahasiswa["sinyal"] = _sinyal_mahasiswa(
-            json.loads(data_mahasiswa["fitur_input"])
+        fitur_input = json.loads(data_mahasiswa["fitur_input"])
+        data_mahasiswa["sinyal"] = _sinyal_mahasiswa(fitur_input)
+        data_mahasiswa["rincian_fitur"] = _rincian_fitur_mahasiswa(
+            app.config["LAYANAN"],
+            fitur_input,
+            app.config["KAMUS_KODE"],
         )
 
         if request.method == "POST":
@@ -679,7 +785,6 @@ def create_app(config=None):
                 bidang_lanjutan=bidang_lanjutan,
                 id_mahasiswa=id_mahasiswa,
                 nama_mahasiswa=nama_mahasiswa,
-                buka_lanjutan=False,
             )
 
         data = {}
@@ -690,7 +795,55 @@ def create_app(config=None):
                 data[fitur] = _format_angka(_nilai_awal(layanan, fitur))
             else:
                 data[fitur] = ""
+        for fitur, skala_form in SKALA_NILAI_FORM.items():
+            if fitur not in request.form:
+                continue
+            nilai_form = pd.to_numeric(data[fitur], errors="coerce")
+            if pd.isna(nilai_form):
+                continue
+            if not skala_form["min"] <= nilai_form <= skala_form["max"]:
+                flash(
+                    f"{LABEL_FITUR[fitur]} harus berada dalam rentang "
+                    f"{skala_form['min']} sampai {skala_form['max']}.",
+                    "danger",
+                )
+                return render_template(
+                    "individu.html",
+                    bidang_utama=bidang_utama,
+                    bidang_lanjutan=bidang_lanjutan,
+                    id_mahasiswa=id_mahasiswa,
+                    nama_mahasiswa=nama_mahasiswa,
+                )
+            data[fitur] = _format_angka(
+                float(nilai_form) * skala_form["faktor"]
+            )
         data_frame = pd.DataFrame([data], columns=layanan.fitur)
+        jumlah_diambil = pd.to_numeric(
+            data_frame["Curricular units 1st sem (enrolled)"],
+            errors="coerce",
+        ).iloc[0]
+        jumlah_lulus = pd.to_numeric(
+            data_frame["Curricular units 1st sem (approved)"],
+            errors="coerce",
+        ).iloc[0]
+        if (
+            pd.notna(jumlah_diambil)
+            and pd.notna(jumlah_lulus)
+            and jumlah_lulus > jumlah_diambil
+        ):
+            flash(
+                "Jumlah mata kuliah semester 1 yang lulus tidak boleh "
+                "melebihi jumlah yang diambil.",
+                "danger",
+            )
+            return render_template(
+                "individu.html",
+                bidang_utama=bidang_utama,
+                bidang_lanjutan=bidang_lanjutan,
+                id_mahasiswa=id_mahasiswa,
+                nama_mahasiswa=nama_mahasiswa,
+            )
+
         hasil, galat, peringatan = layanan.proses(data_frame)
         if galat:
             for pesan in galat:
@@ -701,7 +854,6 @@ def create_app(config=None):
                 bidang_lanjutan=bidang_lanjutan,
                 id_mahasiswa=id_mahasiswa,
                 nama_mahasiswa=nama_mahasiswa,
-                buka_lanjutan=True,
             )
 
         id_teks = id_mahasiswa.strip()
@@ -714,7 +866,6 @@ def create_app(config=None):
                 bidang_lanjutan=bidang_lanjutan,
                 id_mahasiswa=id_mahasiswa,
                 nama_mahasiswa=nama_mahasiswa,
-                buka_lanjutan=True,
             )
         if len(id_teks) > 120 or len(nama_teks) > 160:
             flash("ID maksimal 120 karakter dan nama maksimal 160 karakter.", "danger")
@@ -724,7 +875,6 @@ def create_app(config=None):
                 bidang_lanjutan=bidang_lanjutan,
                 id_mahasiswa=id_mahasiswa,
                 nama_mahasiswa=nama_mahasiswa,
-                buka_lanjutan=True,
             )
         salt = app.config.get("SALT_ID")
         if id_teks and not salt:
@@ -735,7 +885,6 @@ def create_app(config=None):
                 bidang_lanjutan=bidang_lanjutan,
                 id_mahasiswa=id_mahasiswa,
                 nama_mahasiswa=nama_mahasiswa,
-                buka_lanjutan=True,
             )
 
         baris = hasil.iloc[0]
@@ -814,9 +963,16 @@ def create_app(config=None):
             return render_template("unggah.html")
 
         try:
+            sampel = berkas.stream.read(4096).decode("utf-8-sig")
+            try:
+                pemisah = csv.Sniffer().sniff(sampel, delimiters=",;").delimiter
+            except csv.Error:
+                pemisah = ","
+            berkas.stream.seek(0)
             data_frame = pd.read_csv(
                 berkas.stream,
                 encoding="utf-8-sig",
+                sep=pemisah,
                 nrows=BATAS_BARIS_CSV + 1,
                 dtype={"id_mahasiswa": str, "nama_mahasiswa": str},
             )
