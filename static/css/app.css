@@ -1277,36 +1277,6 @@ p {
   vertical-align: middle;
 }
 
-.tabel-rincian-fitur th:last-child,
-.tabel-rincian-fitur td:last-child {
-  width: 42%;
-}
-
-.rincian-fitur__pengaruh {
-  display: grid;
-  grid-template-columns: minmax(5rem, 1fr) 4rem;
-  align-items: center;
-  gap: var(--jarak-3);
-}
-
-.rincian-fitur__pengaruh strong {
-  text-align: right;
-}
-
-.rincian-fitur__lintasan {
-  display: block;
-  overflow: hidden;
-  height: 0.6rem;
-  background: var(--warna-lintasan);
-  border-radius: var(--sudut-5);
-}
-
-.rincian-fitur__lintasan > span {
-  display: block;
-  height: 100%;
-  background: var(--warna-arang);
-  border-radius: inherit;
-}
 
 .daftar-sinyal dt {
   color: var(--warna-teks-sekunder);

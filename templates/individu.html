@@ -5,7 +5,7 @@
     <label class="input-label" for="{{ bidang.id }}">{{ bidang.label }}</label>
     {% if bidang.jenis == "pilihan" %}
       <select class="input-kontrol" id="{{ bidang.id }}" name="{{ bidang.nama }}" required>
-        <option value="">Pilih nilai</option>
+        <option value="" {% if not bidang.nilai %}selected{% endif %}>Pilih nilai</option>
         {% for pilihan in bidang.pilihan %}
           <option value="{{ pilihan.nilai }}" {% if bidang.nilai|string == pilihan.nilai|string %}selected{% endif %}>
             {{ pilihan.label }}
@@ -22,6 +22,11 @@
         max="{{ bidang.max }}"
         step="{{ bidang.langkah }}"
         value="{{ bidang.nilai }}"
+        {% if bidang.nama == "Curricular units 1st sem (enrolled)" %}
+          data-jumlah-diambil
+        {% elif bidang.nama == "Curricular units 1st sem (approved)" %}
+          data-jumlah-lulus
+        {% endif %}
         required>
     {% endif %}
     {% if bidang.bantuan %}
@@ -112,4 +117,5 @@
       </div>
     </form>
   </div>
+  <script src="{{ url_for('static', filename='js/validasi_individu.js') }}" defer></script>
 {% endblock %}

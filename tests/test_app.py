@@ -10,7 +10,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from app import LABEL_FITUR, create_app
+from app import LABEL_FITUR, SKALA_NILAI_FORM, create_app
 from auth import PembatasPercobaanLogin, login_wajib
 from config import Config
 from database import (
@@ -45,6 +45,14 @@ def _data_individu(app, **perubahan):
         data[fitur] = stat["modus"] if "nilai_unik" in stat else stat["median"]
     data.update(perubahan)
     return {fitur: str(nilai) for fitur, nilai in data.items()}
+
+
+def _data_formulir_individu(app, **perubahan):
+    data = _data_individu(app)
+    for fitur, skala_form in SKALA_NILAI_FORM.items():
+        data[fitur] = str(float(data[fitur]) / skala_form["faktor"])
+    data.update({fitur: str(nilai) for fitur, nilai in perubahan.items()})
+    return data
 
 
 def _masuk_staf(client):
@@ -363,7 +371,7 @@ def test_form_individu_menghasilkan_prediksi_berisiko_dan_menyimpan_pseudonim(ap
         "/login",
         data={"peran": "dosen_wali", "kata_sandi": "sandi-dosen-uji"},
     )
-    data = _data_individu(
+    data = _data_formulir_individu(
         app,
         **{
             "Curricular units 1st sem (approved)": 0,
@@ -391,12 +399,12 @@ def test_profil_tindak_lanjut_dan_dashboard_dosen_menggunakan_prediksi_tersimpan
         "/login",
         data={"peran": "dosen_wali", "kata_sandi": "sandi-dosen-uji"},
     )
-    data = _data_individu(
+    data = _data_formulir_individu(
         app,
         **{
             "Curricular units 1st sem (enrolled)": 6,
             "Curricular units 1st sem (approved)": 2,
-            "Curricular units 1st sem (grade)": 8.2,
+            "Curricular units 1st sem (grade)": 1.64,
             "Curricular units 1st sem (without evaluations)": 1,
             "Tuition fees up to date": 0,
             "Debtor": 1,
@@ -439,7 +447,9 @@ def test_profil_tindak_lanjut_dan_dashboard_dosen_menggunakan_prediksi_tersimpan
     assert "Belum lunas" in html_detail
     assert "Ada" in html_detail
     assert "Rekomendasi pendampingan" in html_detail
-    assert "Nilai dan pengaruh 15 fitur" in html_detail
+    assert "Nilai 15 fitur" in html_detail
+    assert "Pengaruh" not in html_detail
+    assert "Persentase menunjukkan" not in html_detail
     assert "Mata kuliah yang diambil pada semester 1" in html_detail
     assert "Jadwalkan konsultasi belajar." in html_detail
     assert data_detail["status_tindak_lanjut"] == "Terjadwal"
@@ -478,7 +488,7 @@ def test_form_individu_mengisi_data_lanjutan_yang_tidak_dikirim_dengan_nilai_awa
         "/login",
         data={"peran": "dosen_wali", "kata_sandi": "sandi-dosen-uji"},
     )
-    semua_data = _data_individu(
+    semua_data = _data_formulir_individu(
         app,
         **{"Curricular units 1st sem (approved)": 0},
     )
@@ -507,9 +517,12 @@ def test_form_individu_menampilkan_peringatan_di_luar_rentang(app):
         "/login",
         data={"peran": "dosen_wali", "kata_sandi": "sandi-dosen-uji"},
     )
-    data = _data_individu(
+    data = _data_formulir_individu(
         app,
-        **{"Curricular units 1st sem (approved)": 27},
+        **{
+            "Curricular units 1st sem (enrolled)": 27,
+            "Curricular units 1st sem (approved)": 27,
+        },
     )
 
     respons = client.post("/individu", data=data)
@@ -518,13 +531,60 @@ def test_form_individu_menampilkan_peringatan_di_luar_rentang(app):
     assert "di luar rentang data latih" in respons.get_data(as_text=True)
 
 
+def test_prediksi_individu_menolak_jumlah_lulus_melebihi_jumlah_diambil(app):
+    client = app.test_client()
+    client.post(
+        "/login",
+        data={"peran": "dosen_wali", "kata_sandi": "sandi-dosen-uji"},
+    )
+    data = _data_formulir_individu(
+        app,
+        **{
+            "Curricular units 1st sem (enrolled)": 2,
+            "Curricular units 1st sem (approved)": 3,
+            "id_mahasiswa": "MHS-JUMLAH-TIDAK-VALID",
+        },
+    )
+
+    respons = client.post("/individu", data=data)
+    html = respons.get_data(as_text=True)
+
+    assert respons.status_code == 200
+    assert "tidak boleh melebihi jumlah yang diambil" in html
+    assert 'value="2"' in html
+    assert 'value="3"' in html
+    assert daftar_riwayat(10, 0, db_path=app.config["DATABASE_PATH"]) == []
+
+
+def test_prediksi_individu_menerima_jumlah_lulus_sama_dengan_jumlah_diambil(app):
+    client = app.test_client()
+    client.post(
+        "/login",
+        data={"peran": "dosen_wali", "kata_sandi": "sandi-dosen-uji"},
+    )
+    data = _data_formulir_individu(
+        app,
+        **{
+            "Curricular units 1st sem (enrolled)": 2,
+            "Curricular units 1st sem (approved)": 2,
+        },
+    )
+
+    respons = client.post("/individu", data=data)
+    html = respons.get_data(as_text=True)
+
+    assert respons.status_code == 200
+    assert "tidak boleh melebihi jumlah yang diambil" not in html
+    assert len(daftar_riwayat(10, 0, db_path=app.config["DATABASE_PATH"])) == 1
+
+
 def test_galat_validasi_memunculkan_flash_dan_mempertahankan_isian(app):
     client = app.test_client()
     client.post(
         "/login",
         data={"peran": "dosen_wali", "kata_sandi": "sandi-dosen-uji"},
     )
-    data = _data_individu(
+    data = _data_formulir_individu(
         app,
         **{
             "Curricular units 1st sem (approved)": "",
@@ -565,9 +625,147 @@ def test_formulir_menampilkan_data_utama_dan_lanjutan_bersamaan(app):
     assert respons.status_code == 200
     assert "Data lanjutan" in html
     assert "<details" not in html
+    assert html.index('name="Curricular units 1st sem (enrolled)"') < html.index(
+        'name="Curricular units 1st sem (approved)"'
+    )
+    assert 'data-jumlah-diambil' in html
+    assert 'data-jumlah-lulus' in html
     assert 'name="Course"' in html
     assert "Course" in html
     assert "SKS yang sudah diambil di kampus sebelumnya" in html
+
+
+def test_formulir_nilai_menggunakan_rentang_indonesia(app):
+    client = app.test_client()
+    client.post(
+        "/login",
+        data={"peran": "dosen_wali", "kata_sandi": "sandi-dosen-uji"},
+    )
+
+    respons = client.get("/individu")
+    html_rapi = re.sub(r"\s+", " ", respons.get_data(as_text=True))
+
+    assert re.search(
+        r'name="Curricular units 1st sem \(grade\)" type="number" '
+        r'min="0" max="4" step="any"',
+        html_rapi,
+    )
+    assert re.search(
+        r'name="Previous qualification \(grade\)" type="number" '
+        r'min="0" max="100" step="any"',
+        html_rapi,
+    )
+    assert re.search(
+        r'name="Admission grade" type="number" '
+        r'min="0" max="1000" step="any"',
+        html_rapi,
+    )
+    assert re.search(
+        r'name="Unemployment rate" type="number" '
+        r'min="0" max="20" step="any"',
+        html_rapi,
+    )
+    assert re.search(
+        r'name="GDP" type="number" '
+        r'min="-5" max="10" step="any"',
+        html_rapi,
+    )
+    assert re.search(
+        r'name="Previous qualification \(grade\)"[^>]*value="66\.55"',
+        html_rapi,
+    )
+    assert re.search(
+        r'name="Admission grade"[^>]*value="630"',
+        html_rapi,
+    )
+    assert "Rentang input" not in html_rapi
+
+
+def test_form_individu_mengonversi_nilai_ke_skala_asli_saat_menyimpan(app):
+    client = app.test_client()
+    client.post(
+        "/login",
+        data={"peran": "dosen_wali", "kata_sandi": "sandi-dosen-uji"},
+    )
+    data = _data_formulir_individu(
+        app,
+        **{
+            "Curricular units 1st sem (grade)": 3,
+            "Previous qualification (grade)": 50,
+            "Admission grade": 500,
+            "id_mahasiswa": "MHS-SKALA-NILAI",
+        },
+    )
+
+    respons = client.post("/individu", data=data)
+    profil = ambil_mahasiswa(
+        id_internal_mahasiswa(
+            "MHS-SKALA-NILAI",
+            db_path=app.config["DATABASE_PATH"],
+        ),
+        db_path=app.config["DATABASE_PATH"],
+    )
+    fitur_input = json.loads(profil["fitur_input"])
+
+    assert respons.status_code == 200
+    assert fitur_input["Curricular units 1st sem (grade)"] == 15
+    assert fitur_input["Previous qualification (grade)"] == 100
+    assert fitur_input["Admission grade"] == 100
+
+
+def test_form_individu_menolak_nilai_di_luar_rentang_dan_mempertahankan_isian(app):
+    client = app.test_client()
+    client.post(
+        "/login",
+        data={"peran": "dosen_wali", "kata_sandi": "sandi-dosen-uji"},
+    )
+    data = _data_formulir_individu(
+        app,
+        **{"Curricular units 1st sem (grade)": 4.1},
+    )
+
+    respons = client.post("/individu", data=data)
+    html = respons.get_data(as_text=True)
+
+    assert respons.status_code == 200
+    assert "Nilai rata-rata semester 1 harus berada dalam rentang 0 sampai 4." in html
+    assert 'value="4.1"' in html
+    assert daftar_riwayat(10, 0, db_path=app.config["DATABASE_PATH"]) == []
+
+
+def test_form_individu_menolak_tingkat_pengangguran_di_atas_20_persen(app):
+    client = app.test_client()
+    client.post(
+        "/login",
+        data={"peran": "dosen_wali", "kata_sandi": "sandi-dosen-uji"},
+    )
+    data = _data_formulir_individu(
+        app,
+        **{"Unemployment rate": 20.1},
+    )
+
+    respons = client.post("/individu", data=data)
+    html = respons.get_data(as_text=True)
+
+    assert respons.status_code == 200
+    assert "Tingkat pengangguran (%) harus berada dalam rentang 0 sampai 20." in html
+    assert 'value="20.1"' in html
+
+
+@pytest.mark.parametrize("nilai", [-5.1, 10.1])
+def test_form_individu_menolak_pertumbuhan_pdb_di_luar_rentang(app, nilai):
+    client = app.test_client()
+    client.post(
+        "/login",
+        data={"peran": "dosen_wali", "kata_sandi": "sandi-dosen-uji"},
+    )
+    data = _data_formulir_individu(app, **{"GDP": nilai})
+
+    respons = client.post("/individu", data=data)
+    html = respons.get_data(as_text=True)
+
+    assert respons.status_code == 200
+    assert "Pertumbuhan PDB harus berada dalam rentang -5 sampai 10." in html
 
 
 def test_program_studi_memakai_dropdown_dan_mengirimkan_kode(app):
@@ -584,6 +782,10 @@ def test_program_studi_memakai_dropdown_dan_mengirimkan_kode(app):
     assert respons.status_code == 200
     assert re.search(r'<select[^>]*name="Course"', html)
     assert re.search(
+        r'<select[^>]*name="Course"[^>]*>\s*<option value="" selected>\s*Pilih nilai\s*</option>',
+        html_rapi,
+    )
+    assert re.search(
         r'<option value="33"\s*>\s*33 - Biofuel Production Technologies\s*</option>',
         html_rapi,
     )
@@ -592,7 +794,7 @@ def test_program_studi_memakai_dropdown_dan_mengirimkan_kode(app):
         html_rapi,
     )
 
-    data = _data_individu(
+    data = _data_formulir_individu(
         app,
         **{"Course": "33", "id_mahasiswa": "MHS-PRODI"},
     )
@@ -625,6 +827,10 @@ def test_pekerjaan_ibu_memakai_dropdown_dan_mengirimkan_kode(app):
         html_rapi,
     )
     assert pilihan_ibu
+    assert re.match(
+        r'\s*<option value="" selected>\s*Pilih nilai\s*</option>',
+        pilihan_ibu.group(1),
+    )
     opsi = re.findall(
         r'<option value="(\d+)"[^>]*>(.*?)</option>',
         pilihan_ibu.group(1),
@@ -644,7 +850,7 @@ def test_pekerjaan_ibu_memakai_dropdown_dan_mengirimkan_kode(app):
         pilihan_ibu.group(1),
     )
 
-    data = _data_individu(
+    data = _data_formulir_individu(
         app,
         **{"Mother's occupation": "125", "id_mahasiswa": "MHS-PEKERJAAN-IBU"},
     )
@@ -742,6 +948,61 @@ def test_unggah_csv_valid_mempertahankan_urutan_dan_menyimpan_batch(app):
     assert jalur_hasil.is_file()
     assert client.post("/logout").status_code == 302
     assert not jalur_hasil.exists()
+
+
+def test_unggah_csv_dengan_pemisah_titik_koma(app):
+    client = app.test_client()
+    _masuk_staf(client)
+    layanan = app.config["LAYANAN"]
+    data = _data_individu(app)
+    keluaran = io.StringIO(newline="")
+    penulis = csv.writer(keluaran, delimiter=";")
+    penulis.writerow([*layanan.fitur, "id_mahasiswa"])
+    penulis.writerow(
+        [*[data[fitur] for fitur in layanan.fitur], "MHS-CSV-SEMICOLON"]
+    )
+
+    respons = client.post(
+        "/unggah",
+        data={
+            "berkas": (
+                io.BytesIO(keluaran.getvalue().encode("utf-8")),
+                "mahasiswa.csv",
+            )
+        },
+        content_type="multipart/form-data",
+    )
+
+    assert respons.status_code == 200
+    assert "1 baris diproses." in respons.get_data(as_text=True)
+
+
+def test_unggah_csv_titik_koma_melaporkan_hanya_kolom_fitur_yang_hilang(app):
+    client = app.test_client()
+    _masuk_staf(client)
+    layanan = app.config["LAYANAN"]
+    data = _data_individu(app)
+    fitur_hilang = "Course"
+    fitur = [nama for nama in layanan.fitur if nama != fitur_hilang]
+    keluaran = io.StringIO(newline="")
+    penulis = csv.writer(keluaran, delimiter=";")
+    penulis.writerow(fitur)
+    penulis.writerow([data[nama] for nama in fitur])
+
+    respons = client.post(
+        "/unggah",
+        data={
+            "berkas": (
+                io.BytesIO(keluaran.getvalue().encode("utf-8")),
+                "mahasiswa_tanpa_course.csv",
+            )
+        },
+        content_type="multipart/form-data",
+    )
+
+    assert respons.status_code == 200
+    html = respons.get_data(as_text=True)
+    assert "Kolom wajib tidak ditemukan: [&#39;Course&#39;]" in html
 
 
 def test_template_csv_memuat_seluruh_fitur_dan_id_opsional(app):
@@ -928,6 +1189,8 @@ def test_riwayat_mendukung_kedua_peran_paginasi_urut_dan_filter(app):
     assert len(id_dosen) == 15
     assert id_dosen[0] == "pseudo-42"
     assert "RAHASIA_INPUT" not in html_dosen
+    assert 'name="kategori"' in html_dosen
+    assert 'name="sumber"' not in html_dosen
     assert all(int(item[-2:]) % 3 == 0 for item in id_dosen)
 
     client_staf = app.test_client()

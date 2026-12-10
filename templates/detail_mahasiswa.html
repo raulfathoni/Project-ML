@@ -87,8 +87,7 @@
 
     <section class="kartu rincian-fitur" aria-labelledby="judul-rincian-fitur">
       <div>
-        <h2 class="kartu__judul" id="judul-rincian-fitur">Nilai dan pengaruh 15 fitur</h2>
-        <p>Persentase menunjukkan proporsi pengaruh lokal dari setiap fitur terhadap hasil prediksi. Perhitungan menggunakan penggantian nilai fitur dengan median data latih dan merupakan pendekatan substitusi, bukan bukti sebab-akibat.</p>
+        <h2 class="kartu__judul" id="judul-rincian-fitur">Nilai 15 fitur</h2>
       </div>
       {% if mahasiswa.rincian_fitur %}
         <div class="tabel-bungkus">
@@ -97,7 +96,6 @@
               <tr>
                 <th scope="col">Fitur</th>
                 <th scope="col">Nilai mahasiswa</th>
-                <th scope="col">Pengaruh</th>
               </tr>
             </thead>
             <tbody>
@@ -105,14 +103,6 @@
                 <tr>
                   <td>{{ item.label }}</td>
                   <td>{{ item.nilai }}</td>
-                  <td>
-                    <div class="rincian-fitur__pengaruh">
-                      <span class="rincian-fitur__lintasan" aria-hidden="true">
-                        <span style="width: {{ item.persentase }}%"></span>
-                      </span>
-                      <strong>{{ "%.1f"|format(item.persentase) }}%</strong>
-                    </div>
-                  </td>
                 </tr>
               {% endfor %}
             </tbody>
